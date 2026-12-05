@@ -24,7 +24,7 @@ jobs:
           ditto -c -k --keepParent Piccolo.app Piccolo.zip
           ditto -x -k Piccolo.zip "$RUNNER_TEMP/unpacked"
           app="$RUNNER_TEMP/unpacked/Piccolo.app"
-          lipo -verify_arch arm64 x86_64 "$app/Contents/MacOS/Piccolo"
+          lipo "$app/Contents/MacOS/Piccolo" -verify_arch arm64 x86_64
           codesign --verify --strict "$app"
 
       - name: Publish release
