@@ -1,6 +1,10 @@
 # Piccolo
 
-Piccolo is a small native macOS image viewer. Drop a folder into the window to browse its photos, then press Space to start a slideshow. Piccolo reads files in place and keeps one screen-sized preview on display.
+*Piccolo* means “small” or “little” in Italian. I wanted a tiny Mac app that did one job well: open a photo and show me the whole thing.
+
+I built it after Preview froze my old MacBook Pro so badly I had to restart it. The same photo opened fine in Chrome. I figured if my browser could open it, a little photo viewer ought to manage it too.
+
+Drop a folder into Piccolo, use the arrow keys to flip through the photos, or hit Space for a slideshow.
 
 ## Build and run
 
