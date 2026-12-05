@@ -1,0 +1,44 @@
+name: Release Piccolo
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Run regression tests
+        run: ./test.sh
+
+      - name: Build and verify the downloadable app
+        run: |
+          ./build.sh --universal
+          ditto -c -k --keepParent Piccolo.app Piccolo.zip
+          ditto -x -k Piccolo.zip "$RUNNER_TEMP/unpacked"
+          app="$RUNNER_TEMP/unpacked/Piccolo.app"
+          lipo -verify_arch arm64 x86_64 "$app/Contents/MacOS/Piccolo"
+          codesign --verify --strict "$app"
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="build-$GITHUB_RUN_NUMBER"
+          title="Piccolo build $GITHUB_RUN_NUMBER"
+          if draft=$(gh release view "$tag" --json isDraft --jq .isDraft); then
+            if [[ "$draft" == true ]]; then
+              gh release upload "$tag" Piccolo.zip --clobber
+              gh release edit "$tag" --draft=false
+            fi
+          else
+            gh release create "$tag" Piccolo.zip --target "$GITHUB_SHA" \
+              --title "$title" --notes "Universal macOS app built from commit $GITHUB_SHA."
+          fi

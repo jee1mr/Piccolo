@@ -8,6 +8,12 @@ I built it after Preview froze my old MacBook Pro so badly I had to restart it. 
 
 Drop a folder into Piccolo, use the arrow keys to flip through the photos, or hit Space for a slideshow.
 
+## Download
+
+[Download Piccolo.zip](https://github.com/jee1mr/Piccolo/releases/latest/download/Piccolo.zip) for Intel and Apple silicon Macs running macOS 13 or later. Unzip it and drag Piccolo into Applications. The release build is ad-hoc signed. macOS may ask you to approve it on first launch.
+
+Each push to `main` that passes the tests and packaging checks gets its own [GitHub release](https://github.com/jee1mr/Piccolo/releases).
+
 ## Build and run
 
 On macOS with the Xcode Command Line Tools installed, run these commands from the project directory. The app has been tested on macOS Ventura 13.7.8.
