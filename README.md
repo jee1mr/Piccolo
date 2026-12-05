@@ -30,7 +30,7 @@ To add Piccolo to Launchpad, copy the built `Piccolo.app` into **Applications** 
 ## Browse photos
 
 - Press **⌘O** or drop files and folders into the window. Opening another selection adds it to the current list.
-- Press **←** or **→** to browse. Press **Space** to play or pause the three-second slideshow.
+- Press **←** or **→** to browse. Press **Space** to play or pause the three-second slideshow. Exiting full screen pauses on the current photo. Press **Space** to continue.
 - Resize the window or enter full screen to fit the entire photo. Piccolo respects image orientation and caps previews at 3,072 pixels on the longest edge.
 - Press **⌘W** to close the window, **⌘M** to minimize, **⌘H** to hide Piccolo, or **⌃⌘F** to toggle full screen.
 - Choose **File → Clear Photos** to empty the list.

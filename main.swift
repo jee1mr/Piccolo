@@ -54,6 +54,7 @@ final class Viewer: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var index = 0
     private var generation = 0
     private var timer: Timer?
+    private var pendingSlide: Int?
     private var playing = false
     private var resolved = false
 
@@ -245,6 +246,7 @@ final class Viewer: NSObject, NSApplicationDelegate, NSWindowDelegate {
         decode.cancelAllOperations()
         files.removeAll()
         index = 0
+        pendingSlide = nil
         playing = false
         timer?.invalidate()
         picture.image = nil
@@ -282,15 +284,28 @@ final class Viewer: NSObject, NSApplicationDelegate, NSWindowDelegate {
     @objc private func toggle() {
         guard files.count > 1 else { return }
         playing.toggle()
+        if !playing { cancelPendingSlide() }
         controls()
         schedule()
     }
     private func schedule() {
         timer?.invalidate()
-        if playing && resolved {
-            timer = Timer.scheduledTimer(withTimeInterval: 3, repeats: false) { [weak self] _ in self?.forward() }
+        if playing && resolved && transitionStart == nil {
+            timer = Timer.scheduledTimer(withTimeInterval: 3, repeats: false) { [weak self] _ in
+                guard let self = self, self.playing, self.transitionStart == nil, self.files.count > 1 else { return }
+                let next = (self.index + 1) % self.files.count
+                self.pendingSlide = next
+                self.loadPreview(size: self.viewport(), slide: next)
+            }
         }
     }
+    private func cancelPendingSlide() {
+        guard pendingSlide != nil else { return }
+        pendingSlide = nil
+        generation += 1
+        decode.cancelAllOperations()
+    }
+
     private var requestedSize = CGSize.zero
     private func viewport() -> CGSize {
         window.contentView?.layoutSubtreeIfNeeded()
@@ -300,7 +315,7 @@ final class Viewer: NSObject, NSApplicationDelegate, NSWindowDelegate {
         resizeRefresh?.cancel()
         guard !files.isEmpty, !window.inLiveResize, transitionStart == nil else { return }
         let work = DispatchWorkItem { [weak self] in
-            guard let self = self, !self.files.isEmpty else { return }
+            guard let self = self, !self.files.isEmpty, self.pendingSlide == nil, self.transitionStart == nil else { return }
             let size = self.viewport()
             guard size.width > self.requestedSize.width || size.height > self.requestedSize.height else { return }
             if let image = self.picture.image {
@@ -313,6 +328,8 @@ final class Viewer: NSObject, NSApplicationDelegate, NSWindowDelegate {
         DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(180), execute: work)
     }
     private func beginTransition(_ name: String) {
+        timer?.invalidate()
+        cancelPendingSlide()
         transitionStart = Diagnostics.now
         resizeRefresh?.cancel()
         Diagnostics.shared.record("fullscreen.\(name).begin photo=\(index + 1) playing=\(playing)")
@@ -322,17 +339,26 @@ final class Viewer: NSObject, NSApplicationDelegate, NSWindowDelegate {
         transitionStart = nil
         Diagnostics.shared.record("fullscreen.\(name).end ms=\(duration) view=\(Int(picture.bounds.width))x\(Int(picture.bounds.height)) scale=\(window.backingScaleFactor)")
         scheduleResizeRefresh()
+        schedule()
     }
     func windowWillEnterFullScreen(_ notification: Notification) { beginTransition("enter") }
     func windowDidEnterFullScreen(_ notification: Notification) { endTransition("enter") }
     func windowDidFailToEnterFullScreen(_ window: NSWindow) { endTransition("enterFailed") }
     func windowWillExitFullScreen(_ notification: Notification) { beginTransition("exit") }
-    func windowDidExitFullScreen(_ notification: Notification) { endTransition("exit") }
+    func windowDidExitFullScreen(_ notification: Notification) {
+        if playing {
+            playing = false
+            controls()
+            Diagnostics.shared.record("slideshow.paused reason=fullscreenExit photo=\(index + 1)")
+        }
+        endTransition("exit")
+    }
     func windowDidFailToExitFullScreen(_ window: NSWindow) { endTransition("exitFailed") }
     func windowDidResize(_ notification: Notification) { scheduleResizeRefresh() }
     func windowDidEndLiveResize(_ notification: Notification) { scheduleResizeRefresh() }
     func windowDidChangeBackingProperties(_ notification: Notification) { scheduleResizeRefresh() }
     private func show() {
+        cancelPendingSlide()
         timer?.invalidate()
         resolved = false
         let url = files[index]
@@ -345,13 +371,14 @@ final class Viewer: NSObject, NSApplicationDelegate, NSWindowDelegate {
         resizeRefresh?.cancel()
         loadPreview(size: viewport())
     }
-    private func loadPreview(size: CGSize) {
+    private func loadPreview(size: CGSize, slide: Int? = nil) {
         generation += 1
-        let id = generation, url = files[index]
+        let photo = slide ?? index
+        let id = generation, url = files[photo]
         let pixels = min(3072, max(1, Int(ceil(max(size.width, size.height)))))
-        requestedSize = size
+        if slide == nil { requestedSize = size }
         let queued = Diagnostics.now
-        Diagnostics.shared.record("request id=\(id) photo=\(index + 1)/\(files.count) viewport=\(Int(size.width))x\(Int(size.height)) fullscreen=\(window.styleMask.contains(.fullScreen))")
+        Diagnostics.shared.record("request id=\(id) photo=\(photo + 1)/\(files.count) viewport=\(Int(size.width))x\(Int(size.height)) fullscreen=\(window.styleMask.contains(.fullScreen))")
         decode.cancelAllOperations()
         decode.addOperation {
             let start = Diagnostics.now
@@ -365,10 +392,23 @@ final class Viewer: NSObject, NSApplicationDelegate, NSWindowDelegate {
                     return
                 }
                 Diagnostics.shared.record("display id=\(id) main_wait_ms=\(Diagnostics.ms(since: done))")
+                if let slide = slide {
+                    self.pendingSlide = nil
+                    self.index = slide
+                    self.requestedSize = size
+                    self.controls()
+                    self.window.title = url.lastPathComponent
+                    self.picture.setAccessibilityLabel(url.lastPathComponent)
+                    self.resolved = false
+                }
                 if let cg = preview {
                     self.picture.image = cg
                     self.message.isHidden = true
-                } else if self.picture.image == nil { self.message.stringValue = "This photo could not be opened" }
+                } else if slide != nil || self.picture.image == nil {
+                    self.picture.image = nil
+                    self.message.stringValue = "This photo could not be opened"
+                    self.message.isHidden = false
+                }
                 if !self.resolved {
                     self.resolved = true
                     self.schedule()
