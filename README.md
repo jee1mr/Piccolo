@@ -26,7 +26,7 @@ The build produces a locally signed app for your Mac. It uses Swift, AppKit and 
 
 Piccolo opens common formats including JPEG, PNG, HEIC, TIFF and WebP. Additional format support depends on the Image I/O decoders installed with macOS. A folder contributes images from its immediate contents, in natural filename order.
 
-To make Piccolo the default viewer for supported image types, keep the built app beside **Set Default Image Viewer.command** and double-click the command in Finder. It prints the associations macOS confirms.
+To make Piccolo the default viewer for supported image types, keep the built app beside **set-default-image-viewer.command** and double-click the command in Finder. It prints the associations macOS confirms.
 
 ## Tests
 
