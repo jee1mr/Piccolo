@@ -36,11 +36,26 @@ enum Images {
         return result
     }
 
-    static func preview(_ url: URL, pixels: Int) -> CGImage? {
+    static func preview(_ url: URL, pixels: Int, viewport: CGSize? = nil, requestID: Int? = nil) -> CGImage? {
         guard let source = CGImageSourceCreateWithURL(url as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary) else { return nil }
+        let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
+        let width = props?[kCGImagePropertyPixelWidth] as? Int ?? 0
+        let height = props?[kCGImagePropertyPixelHeight] as? Int ?? 0
+        let orientation = props?[kCGImagePropertyOrientation] as? Int ?? 1
+        var target = min(3072, max(1, pixels))
+        if let view = viewport, width > 0, height > 0, view.width > 0, view.height > 0 {
+            let rotated = (5...8).contains(orientation)
+            let scale = min(view.width / CGFloat(rotated ? height : width), view.height / CGFloat(rotated ? width : height), 1)
+            target = min(target, max(1, Int(ceil(CGFloat(max(width, height)) * scale))))
+        }
+        if let id = requestID {
+            let bytes = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+            let type = CGImageSourceGetType(source) as String? ?? "unknown"
+            Diagnostics.shared.record("source id=\(id) type=\(type) bytes=\(bytes) pixels=\(width)x\(height) target=\(target)")
+        }
         let options: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceShouldCacheImmediately: true,
-            kCGImageSourceThumbnailMaxPixelSize: min(3072, max(1, pixels))]
+            kCGImageSourceThumbnailMaxPixelSize: target]
         return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
     }
 }

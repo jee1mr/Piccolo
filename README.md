@@ -39,6 +39,14 @@ Piccolo opens common formats including JPEG, PNG, HEIC, TIFF and WebP. Additiona
 
 To make Piccolo the default viewer for supported image types, keep the built app beside **set-default-image-viewer.command** and double-click the command in Finder. It prints the associations macOS confirms.
 
+## Investigating a freeze
+
+Choose **Help → Show Diagnostic Logs**. Piccolo writes timestamped events to `~/Library/Logs/Piccolo/Piccolo.log` and keeps one previous log. Each file is limited to 512 KiB. The logs stay on your Mac and use photo numbers instead of names or paths.
+
+If browsing or fullscreen stalls, note the time and whether you were pressing an arrow key, playing a slideshow, or resizing. After recovery or relaunch, share the lines around that time from either log. Each preview request has an ID connecting its source dimensions and compressed size to decode time, resident process memory, and the wait before display. Fullscreen transitions, slow draws and delayed main-thread responses are also recorded.
+
+If the app stays frozen and the rest of the Mac responds, select Piccolo in Activity Monitor, choose **Sample Process** from its actions menu, and save the sample before quitting Piccolo. A sample can show where the main thread was blocked.
+
 ## Tests
 
 Run `./test.sh` on macOS. The tests generate temporary fixtures and exercise folder collection, preview decoding and fit-to-window rendering.

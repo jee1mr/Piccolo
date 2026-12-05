@@ -18,6 +18,16 @@ let preview = Images.preview(first, pixels: 5000)!
 precondition(preview.width == 3072 && preview.height == 1536)
 let small = Images.preview(second, pixels: 800)!
 precondition(small.width == 800 && small.height == 400)
+let fitted = Images.preview(first, pixels: 1800, viewport: CGSize(width: 300, height: 1800))!
+precondition(fitted.width == 300 && fitted.height == 150)
+let logs = fixtures.appendingPathComponent("logs")
+let diagnostic = Diagnostics(directory: logs, limit: 512)
+for i in 1...40 { diagnostic.record("test.event entry=\(i)") }
+diagnostic.flush()
+let current = try String(contentsOf: logs.appendingPathComponent("Piccolo.log"))
+precondition(current.contains("entry=40\n") && current.utf8.count <= 512)
+let previous = try String(contentsOf: logs.appendingPathComponent("Piccolo.previous.log"))
+precondition(!previous.isEmpty && previous.utf8.count <= 512)
 let corrupt = fixtures.appendingPathComponent("broken.png")
 try Data("invalid".utf8).write(to: corrupt)
 precondition(Images.preview(corrupt, pixels: 500) == nil)

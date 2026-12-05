@@ -20,6 +20,11 @@ final class PhotoView: NSView {
         let target = CGRect(x: bounds.midX - size.width / 2, y: bounds.midY - size.height / 2,
                             width: size.width, height: size.height)
         context.interpolationQuality = .high
+        let start = Diagnostics.now
         context.draw(image, in: target)
+        let elapsed = Diagnostics.ms(since: start)
+        if elapsed >= 80 {
+            Diagnostics.shared.record("draw.slow ms=\(elapsed) preview=\(image.width)x\(image.height) view=\(Int(bounds.width))x\(Int(bounds.height))")
+        }
     }
 }

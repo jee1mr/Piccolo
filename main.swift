@@ -47,6 +47,9 @@ final class Viewer: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private let next = NSButton()
     private let scan = DispatchQueue(label: "image-list", qos: .userInitiated)
     private let decode = OperationQueue()
+    private let monitor = MainThreadMonitor()
+    private var resizeRefresh: DispatchWorkItem?
+    private var transitionStart: TimeInterval?
     private var files = [URL]()
     private var index = 0
     private var generation = 0
@@ -55,6 +58,7 @@ final class Viewer: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var resolved = false
 
     func applicationWillFinishLaunching(_ notification: Notification) {
+        Diagnostics.shared.record("launch os=\(ProcessInfo.processInfo.operatingSystemVersionString) ram_mib=\(ProcessInfo.processInfo.physicalMemory / 1048576)")
         decode.maxConcurrentOperationCount = 1
         decode.qualityOfService = .userInitiated
         window.title = "Piccolo"
@@ -184,6 +188,8 @@ final class Viewer: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let windows = section("Window")
         command(windows, "Minimize", #selector(NSWindow.performMiniaturize(_:)), "m")
         command(windows, "Zoom", #selector(NSWindow.performZoom(_:)), "")
+        let help = section("Help")
+        command(help, "Show Diagnostic Logs", #selector(revealLogs), "", target: self)
         NSApp.mainMenu = menu
         NSApp.windowsMenu = windows
         controls()
@@ -195,6 +201,13 @@ final class Viewer: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
     func application(_ sender: NSApplication, open urls: [URL]) { add(urls) }
+    @objc private func revealLogs() {
+        Diagnostics.shared.record("logs.reveal")
+        DispatchQueue.global(qos: .utility).async {
+            Diagnostics.shared.flush()
+            DispatchQueue.main.async { NSWorkspace.shared.open(Diagnostics.directory) }
+        }
+    }
     @objc private func choose() {
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
@@ -205,7 +218,9 @@ final class Viewer: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private func add(_ urls: [URL]) {
         let id = collectionID
         scan.async {
+            let start = Diagnostics.now
             let added = Images.collect(urls)
+            Diagnostics.shared.record("album.scan selections=\(urls.count) photos=\(added.count) ms=\(Diagnostics.ms(since: start))")
             DispatchQueue.main.async {
                 guard id == self.collectionID else { return }
                 guard let first = added.first else {
@@ -213,6 +228,7 @@ final class Viewer: NSObject, NSApplicationDelegate, NSWindowDelegate {
                     else { self.status.stringValue = "No supported photos found" }
                     return
                 }
+                if self.files.isEmpty { self.monitor.setActive(true) }
                 var known = Set(self.files)
                 self.files.append(contentsOf: added.filter { known.insert($0).inserted })
                 self.index = self.files.firstIndex(of: first) ?? 0
@@ -222,6 +238,8 @@ final class Viewer: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
     }
     @objc private func clear() {
+        monitor.setActive(false)
+        resizeRefresh?.cancel()
         collectionID += 1
         generation += 1
         decode.cancelAllOperations()
@@ -273,22 +291,47 @@ final class Viewer: NSObject, NSApplicationDelegate, NSWindowDelegate {
             timer = Timer.scheduledTimer(withTimeInterval: 3, repeats: false) { [weak self] _ in self?.forward() }
         }
     }
-    private var requestedPixels = 0
-    private func previewPixels() -> Int {
+    private var requestedSize = CGSize.zero
+    private func viewport() -> CGSize {
         window.contentView?.layoutSubtreeIfNeeded()
-        let size = picture.convertToBacking(picture.bounds).size
-        return min(3072, Int(ceil(max(size.width, size.height, 1))))
+        return picture.convertToBacking(picture.bounds).size
     }
-    private func refreshResolution() {
-        guard !files.isEmpty, previewPixels() > requestedPixels else { return }
-        loadPreview()
+    private func scheduleResizeRefresh() {
+        resizeRefresh?.cancel()
+        guard !files.isEmpty, !window.inLiveResize, transitionStart == nil else { return }
+        let work = DispatchWorkItem { [weak self] in
+            guard let self = self, !self.files.isEmpty else { return }
+            let size = self.viewport()
+            guard size.width > self.requestedSize.width || size.height > self.requestedSize.height else { return }
+            if let image = self.picture.image {
+                let longest = max(image.width, image.height)
+                if longest >= 3072 || size.width <= CGFloat(image.width) || size.height <= CGFloat(image.height) { return }
+            }
+            self.loadPreview(size: size)
+        }
+        resizeRefresh = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(180), execute: work)
     }
-    func windowDidResize(_ notification: Notification) {
-        if !window.inLiveResize { refreshResolution() }
+    private func beginTransition(_ name: String) {
+        transitionStart = Diagnostics.now
+        resizeRefresh?.cancel()
+        Diagnostics.shared.record("fullscreen.\(name).begin photo=\(index + 1) playing=\(playing)")
     }
-    func windowDidEndLiveResize(_ notification: Notification) { refreshResolution() }
-    func windowDidEnterFullScreen(_ notification: Notification) { refreshResolution() }
-    func windowDidChangeBackingProperties(_ notification: Notification) { refreshResolution() }
+    private func endTransition(_ name: String) {
+        let duration = transitionStart.map { Diagnostics.ms(since: $0) } ?? 0
+        transitionStart = nil
+        Diagnostics.shared.record("fullscreen.\(name).end ms=\(duration) view=\(Int(picture.bounds.width))x\(Int(picture.bounds.height)) scale=\(window.backingScaleFactor)")
+        scheduleResizeRefresh()
+    }
+    func windowWillEnterFullScreen(_ notification: Notification) { beginTransition("enter") }
+    func windowDidEnterFullScreen(_ notification: Notification) { endTransition("enter") }
+    func windowDidFailToEnterFullScreen(_ window: NSWindow) { endTransition("enterFailed") }
+    func windowWillExitFullScreen(_ notification: Notification) { beginTransition("exit") }
+    func windowDidExitFullScreen(_ notification: Notification) { endTransition("exit") }
+    func windowDidFailToExitFullScreen(_ window: NSWindow) { endTransition("exitFailed") }
+    func windowDidResize(_ notification: Notification) { scheduleResizeRefresh() }
+    func windowDidEndLiveResize(_ notification: Notification) { scheduleResizeRefresh() }
+    func windowDidChangeBackingProperties(_ notification: Notification) { scheduleResizeRefresh() }
     private func show() {
         timer?.invalidate()
         resolved = false
@@ -299,18 +342,29 @@ final class Viewer: NSObject, NSApplicationDelegate, NSWindowDelegate {
         message.stringValue = "Loading…"
         message.isHidden = false
         picture.setAccessibilityLabel(url.lastPathComponent)
-        loadPreview()
+        resizeRefresh?.cancel()
+        loadPreview(size: viewport())
     }
-    private func loadPreview() {
+    private func loadPreview(size: CGSize) {
         generation += 1
         let id = generation, url = files[index]
-        let pixels = previewPixels()
-        requestedPixels = pixels
+        let pixels = min(3072, max(1, Int(ceil(max(size.width, size.height)))))
+        requestedSize = size
+        let queued = Diagnostics.now
+        Diagnostics.shared.record("request id=\(id) photo=\(index + 1)/\(files.count) viewport=\(Int(size.width))x\(Int(size.height)) fullscreen=\(window.styleMask.contains(.fullScreen))")
         decode.cancelAllOperations()
         decode.addOperation {
-            let preview = Images.preview(url, pixels: pixels)
+            let start = Diagnostics.now
+            Diagnostics.shared.record("decode.begin id=\(id) queue_ms=\(Diagnostics.ms(since: queued))")
+            let preview = autoreleasepool { Images.preview(url, pixels: pixels, viewport: size, requestID: id) }
+            let done = Diagnostics.now
+            Diagnostics.shared.record("decode.end id=\(id) ms=\(Diagnostics.ms(since: start)) preview=\(preview?.width ?? 0)x\(preview?.height ?? 0) resident_mib=\(Diagnostics.residentMiB())")
             DispatchQueue.main.async {
-                guard self.generation == id else { return }
+                guard self.generation == id else {
+                    Diagnostics.shared.record("discard id=\(id)")
+                    return
+                }
+                Diagnostics.shared.record("display id=\(id) main_wait_ms=\(Diagnostics.ms(since: done))")
                 if let cg = preview {
                     self.picture.image = cg
                     self.message.isHidden = true
