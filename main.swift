@@ -141,19 +141,51 @@ final class Viewer: NSObject, NSApplicationDelegate, NSWindowDelegate {
         window.contentView = root
         window.center()
         let menu = NSMenu()
-        func section(_ title: String, _ items: [(String, Selector, String)]) {
-            let sub = NSMenu(title: title)
-            menu.addItem(withTitle: title, action: nil, keyEquivalent: "").submenu = sub
-            for (label, action, key) in items {
-                let item = sub.addItem(withTitle: label, action: action, keyEquivalent: key)
-                item.target = action == #selector(NSApplication.terminate(_:)) ? NSApp : self
-                if [" ", "\u{f702}", "\u{f703}"].contains(key) { item.keyEquivalentModifierMask = [] }
-            }
+        func section(_ title: String) -> NSMenu {
+            let submenu = NSMenu(title: title)
+            menu.addItem(withTitle: title, action: nil, keyEquivalent: "").submenu = submenu
+            return submenu
         }
-        section("Piccolo", [("Quit Piccolo", #selector(NSApplication.terminate(_:)), "q")])
-        section("File", [("Open Photos or Folders…", #selector(choose), "o"), ("Clear Photos", #selector(clear), "")])
-        section("View", [("Previous Photo", #selector(back), "\u{f702}"), ("Next Photo", #selector(forward), "\u{f703}"), ("Play or Pause Slideshow", #selector(toggle), " ")])
+        func command(_ menu: NSMenu, _ title: String, _ action: Selector, _ key: String,
+                     _ modifiers: NSEvent.ModifierFlags = .command, target: AnyObject? = nil) {
+            let item = menu.addItem(withTitle: title, action: action, keyEquivalent: key)
+            item.keyEquivalentModifierMask = modifiers
+            item.target = target
+        }
+        let application = section("Piccolo")
+        command(application, "Hide Piccolo", #selector(NSApplication.hide(_:)), "h", target: NSApp)
+        command(application, "Hide Others", #selector(NSApplication.hideOtherApplications(_:)), "h", [.command, .option], target: NSApp)
+        command(application, "Show All", #selector(NSApplication.unhideAllApplications(_:)), "", target: NSApp)
+        application.addItem(.separator())
+        command(application, "Quit Piccolo", #selector(NSApplication.terminate(_:)), "q", target: NSApp)
+
+        let file = section("File")
+        command(file, "Open Photos or Folders…", #selector(choose), "o", target: self)
+        command(file, "Clear Photos", #selector(clear), "", target: self)
+        file.addItem(.separator())
+        command(file, "Close Window", #selector(NSWindow.performClose(_:)), "w")
+
+        let edit = section("Edit")
+        command(edit, "Undo", Selector(("undo:")), "z")
+        command(edit, "Redo", Selector(("redo:")), "z", [.command, .shift])
+        edit.addItem(.separator())
+        command(edit, "Cut", #selector(NSText.cut(_:)), "x")
+        command(edit, "Copy", #selector(NSText.copy(_:)), "c")
+        command(edit, "Paste", #selector(NSText.paste(_:)), "v")
+        command(edit, "Select All", #selector(NSResponder.selectAll(_:)), "a")
+
+        let view = section("View")
+        command(view, "Previous Photo", #selector(back), "\u{f702}", [], target: self)
+        command(view, "Next Photo", #selector(forward), "\u{f703}", [], target: self)
+        command(view, "Play or Pause Slideshow", #selector(toggle), " ", [], target: self)
+        view.addItem(.separator())
+        command(view, "Enter Full Screen", #selector(NSWindow.toggleFullScreen(_:)), "f", [.control, .command])
+
+        let windows = section("Window")
+        command(windows, "Minimize", #selector(NSWindow.performMiniaturize(_:)), "m")
+        command(windows, "Zoom", #selector(NSWindow.performZoom(_:)), "")
         NSApp.mainMenu = menu
+        NSApp.windowsMenu = windows
         controls()
     }
 

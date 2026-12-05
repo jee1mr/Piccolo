@@ -1,5 +1,7 @@
 # Piccolo
 
+<img src="Artwork/piccolo.png" width="220" alt="An illustrated blackwood piccolo with silver keys">
+
 *Piccolo* means “small” or “little” in Italian. I wanted a tiny Mac app that did one job well: open a photo and show me the whole thing.
 
 I built it after Preview froze my old MacBook Pro so badly I had to restart it. The same photo opened fine in Chrome. I figured if my browser could open it, a little photo viewer ought to manage it too.
@@ -17,11 +19,14 @@ open Piccolo.app
 
 The build produces a locally signed app for your Mac. It uses Swift, AppKit and Image I/O, with no third-party packages.
 
+To add Piccolo to Launchpad, copy the built `Piccolo.app` into **Applications** in Finder and open that copy.
+
 ## Browse photos
 
 - Press **⌘O** or drop files and folders into the window. Opening another selection adds it to the current list.
 - Press **←** or **→** to browse. Press **Space** to play or pause the three-second slideshow.
 - Resize the window or enter full screen to fit the entire photo. Piccolo respects image orientation and caps previews at 3,072 pixels on the longest edge.
+- Press **⌘W** to close the window, **⌘M** to minimize, **⌘H** to hide Piccolo, or **⌃⌘F** to toggle full screen.
 - Choose **File → Clear Photos** to empty the list.
 
 Piccolo opens common formats including JPEG, PNG, HEIC, TIFF and WebP. Additional format support depends on the Image I/O decoders installed with macOS. A folder contributes images from its immediate contents, in natural filename order.
