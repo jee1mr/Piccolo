@@ -8,6 +8,8 @@ I built it after Preview froze my old MacBook Pro so badly I had to restart it. 
 
 Drop a folder into Piccolo, use the arrow keys to flip through the photos, or hit Space for a slideshow.
 
+<img src="Artwork/screenshot.png" width="600" alt="Piccolo's empty window, inviting you to drop photos or a folder">
+
 ## Download
 
 [Download Piccolo.zip](https://github.com/jee1mr/Piccolo/releases/latest/download/Piccolo.zip) for Intel and Apple silicon Macs running macOS 13 or later. Unzip it and drag Piccolo into Applications. The release build is ad-hoc signed. macOS may ask you to approve it on first launch.
